@@ -453,17 +453,11 @@ fn non_postgres_arrays_return_errors() {
     }
 }
 
-#[cfg(all(
-    feature = "sqlite",
-    any(feature = "runtime-tokio", feature = "runtime-async-std")
-))]
+#[cfg(all(feature = "sqlite", feature = "runtime-tokio"))]
 #[path = "support/sqlite_binding_contracts.rs"]
 mod sqlite_fixture;
 
-#[cfg(all(
-    feature = "sqlite",
-    any(feature = "runtime-tokio", feature = "runtime-async-std")
-))]
+#[cfg(all(feature = "sqlite", feature = "runtime-tokio"))]
 async fn sqlite_bindings() {
     use driver::Row;
     let pool = driver::sqlite::SqlitePoolOptions::new()
@@ -504,12 +498,6 @@ fn sqlite_fallible_bindings_tokio() {
         .build()
         .unwrap()
         .block_on(sqlite_bindings());
-}
-
-#[cfg(all(feature = "sqlite", feature = "runtime-async-std"))]
-#[test]
-fn sqlite_fallible_bindings_async_std() {
-    async_std::task::block_on(sqlite_bindings());
 }
 
 /// The engine's own statements bind through the fallible binder: a value the

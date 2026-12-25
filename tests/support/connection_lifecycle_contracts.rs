@@ -1,7 +1,4 @@
-#![cfg(all(
-    feature = "sqlite",
-    any(feature = "runtime-tokio", feature = "runtime-async-std")
-))]
+#![cfg(all(feature = "sqlite", feature = "runtime-tokio"))]
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tideorm::internal::driver::{self, Row, sqlite::SqliteConnectOptions};
@@ -193,7 +190,7 @@ async fn lifecycle() {
     use futures_util::future::{Either, select};
     match select(
         Box::pin(work),
-        Box::pin(async_io::Timer::after(Duration::from_secs(20))),
+        Box::pin(tokio::time::sleep(Duration::from_secs(20))),
     )
     .await
     {
@@ -210,9 +207,4 @@ fn lifecycle_tokio() {
         .build()
         .unwrap()
         .block_on(lifecycle());
-}
-#[cfg(feature = "runtime-async-std")]
-#[test]
-fn lifecycle_async_std() {
-    async_std::task::block_on(lifecycle());
 }

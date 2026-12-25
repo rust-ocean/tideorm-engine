@@ -90,28 +90,32 @@ fn debug_never_shows_the_password() {
 
 #[test]
 fn unusable_urls_are_refused() {
-    async_std::task::block_on(async {
-        for url in ["not a url", "fixture://local/db"] {
-            let refused = Database::connect(url).await.unwrap_err();
-            let expected = format!(
-                "The connection string '{url}' is not a postgres://, postgresql://, mysql://, mariadb:// or sqlite: URL."
-            );
-            assert!(
-                matches!(refused, DbErr::Conn(RuntimeErr::Internal(ref message)) if *message == expected),
-                "{refused:?}"
-            );
-        }
-        #[cfg(not(feature = "postgres"))]
-        {
-            let missing = Database::connect("postgres://u:secret@localhost/db")
-                .await
-                .unwrap_err();
-            assert!(
-                matches!(missing, DbErr::Conn(RuntimeErr::Internal(ref message)) if message == "The connection string 'postgres://***@localhost/db' is for PostgreSQL, whose driver this build leaves out."),
-                "{missing:?}"
-            );
-        }
-    });
+    tokio::runtime::Builder::new_current_thread()
+        .enable_all()
+        .build()
+        .unwrap()
+        .block_on(async {
+            for url in ["not a url", "fixture://local/db"] {
+                let refused = Database::connect(url).await.unwrap_err();
+                let expected = format!(
+                    "The connection string '{url}' is not a postgres://, postgresql://, mysql://, mariadb:// or sqlite: URL."
+                );
+                assert!(
+                    matches!(refused, DbErr::Conn(RuntimeErr::Internal(ref message)) if *message == expected),
+                    "{refused:?}"
+                );
+            }
+            #[cfg(not(feature = "postgres"))]
+            {
+                let missing = Database::connect("postgres://u:secret@localhost/db")
+                    .await
+                    .unwrap_err();
+                assert!(
+                    matches!(missing, DbErr::Conn(RuntimeErr::Internal(ref message)) if message == "The connection string 'postgres://***@localhost/db' is for PostgreSQL, whose driver this build leaves out."),
+                    "{missing:?}"
+                );
+            }
+        });
 }
 
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
@@ -172,14 +176,11 @@ fn opens_lazily<const N: usize>(targets: [ConnectTarget; N], backend: orm::DbBac
             assert_eq!(db.get_database_backend(), backend, "{target:?}");
         }
     };
-    #[cfg(feature = "runtime-tokio")]
     tokio::runtime::Builder::new_current_thread()
         .enable_all()
         .build()
         .unwrap()
         .block_on(opened);
-    #[cfg(not(feature = "runtime-tokio"))]
-    async_std::task::block_on(opened);
 }
 
 #[cfg(feature = "postgres")]

@@ -458,7 +458,7 @@ mod live {
         use futures_util::future::{Either, select};
         match select(
             Box::pin(work),
-            Box::pin(async_io::Timer::after(std::time::Duration::from_secs(30))),
+            Box::pin(tokio::time::sleep(std::time::Duration::from_secs(30))),
         )
         .await
         {
@@ -475,12 +475,6 @@ mod live {
             .build()
             .unwrap()
             .block_on(run());
-    }
-    #[cfg(feature = "runtime-async-std")]
-    #[test]
-    #[cfg_attr(not(feature = "sqlite"), ignore = "requires a disposable server URL")]
-    fn query_contracts_async_std() {
-        async_std::task::block_on(run());
     }
 }
 

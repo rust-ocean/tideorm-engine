@@ -440,7 +440,7 @@ mod live {
         };
         match futures_util::future::select(
             Box::pin(work),
-            Box::pin(async_io::Timer::after(Duration::from_secs(30))),
+            Box::pin(tokio::time::sleep(Duration::from_secs(30))),
         )
         .await
         {
@@ -457,11 +457,5 @@ mod live {
             .build()
             .unwrap()
             .block_on(run());
-    }
-    #[test]
-    #[cfg(feature = "runtime-async-std")]
-    #[cfg_attr(not(feature = "sqlite"), ignore = "requires a disposable server URL")]
-    fn columns_async_std() {
-        async_std::task::block_on(run());
     }
 }

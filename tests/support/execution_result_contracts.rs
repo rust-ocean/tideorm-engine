@@ -54,10 +54,7 @@ fn sqlite_result_conversion_and_zero_id() {
     );
 }
 
-#[cfg(all(
-    feature = "sqlite",
-    any(feature = "runtime-tokio", feature = "runtime-async-std")
-))]
+#[cfg(all(feature = "sqlite", feature = "runtime-tokio"))]
 async fn sqlite_results() {
     use tideorm::orm::driver::{self, Connection, Row};
     let mut connection = driver::SqliteConnection::connect("sqlite::memory:")
@@ -125,10 +122,4 @@ fn sqlite_results_tokio() {
         .build()
         .unwrap()
         .block_on(sqlite_results());
-}
-
-#[test]
-#[cfg(all(feature = "sqlite", feature = "runtime-async-std"))]
-fn sqlite_results_async_std() {
-    async_std::task::block_on(sqlite_results());
 }

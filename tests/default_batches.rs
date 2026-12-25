@@ -1,8 +1,5 @@
-//! A SQLite batch of default rows is one statement, with either runtime.
-#![cfg(all(
-    feature = "sqlite",
-    any(feature = "runtime-tokio", feature = "runtime-async-std")
-))]
+//! A SQLite batch of default rows is one statement.
+#![cfg(all(feature = "sqlite", feature = "runtime-tokio"))]
 
 use tideorm_engine::{ConnectionTrait, Database, sql_builder::Query};
 
@@ -38,7 +35,6 @@ async fn exercise() {
     db.close().await.unwrap();
 }
 
-#[cfg(feature = "runtime-tokio")]
 #[test]
 fn default_rows_on_tokio() {
     tokio::runtime::Builder::new_current_thread()
@@ -46,10 +42,4 @@ fn default_rows_on_tokio() {
         .build()
         .unwrap()
         .block_on(exercise());
-}
-
-#[cfg(feature = "runtime-async-std")]
-#[test]
-fn default_rows_on_async_std() {
-    async_std::task::block_on(exercise());
 }

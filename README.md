@@ -15,7 +15,7 @@ The default feature set is empty, and no feature selects a driver implicitly.
 | Feature | Enables |
 | --- | --- |
 | `postgres` / `mysql` / `sqlite` | The `tideorm-driver` backend for that database |
-| `runtime-tokio` / `runtime-async-std` | The driver's async runtime, forwarded only to drivers that are enabled |
+| `runtime-tokio` | The driver's async runtime, Tokio, forwarded only to drivers that are enabled |
 
 ## Building
 

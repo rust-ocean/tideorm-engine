@@ -223,10 +223,7 @@ fn driver_identity_arc_and_source_behavior_remain_unchanged() {
     let _ = sqlite_identity;
 }
 
-#[cfg(all(
-    feature = "sqlite",
-    any(feature = "runtime-tokio", feature = "runtime-async-std")
-))]
+#[cfg(all(feature = "sqlite", feature = "runtime-tokio"))]
 async fn sqlite_errors() {
     use tideorm::orm::driver::{self, Connection, error::ErrorKind};
     let mut db = driver::SqliteConnection::connect("sqlite::memory:")
@@ -313,10 +310,4 @@ fn real_sqlite_classification_on_tokio() {
         .build()
         .unwrap()
         .block_on(sqlite_errors());
-}
-
-#[cfg(all(feature = "sqlite", feature = "runtime-async-std"))]
-#[test]
-fn real_sqlite_classification_on_async_std() {
-    async_std::task::block_on(sqlite_errors());
 }
