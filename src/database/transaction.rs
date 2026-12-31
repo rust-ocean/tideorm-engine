@@ -4,7 +4,7 @@ use std::sync::{
 };
 
 use futures_util::lock::{Mutex, MutexGuard, OwnedMutexGuard};
-use tracing::instrument;
+use tracing::{instrument, warn};
 
 #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
 use crate::connector::backend;
@@ -50,6 +50,10 @@ use crate::{
 /// commit of a transaction a failed statement aborted on the server
 /// (PostgreSQL's "current transaction is aborted") rolls it back and fails
 /// the same way.
+///
+/// A statement that makes MySQL or MariaDB commit the transaction, as DDL
+/// does there, leaves nothing to roll back: the statements after it commit one
+/// by one, and a rollback fails with [`DbErr::TransactionAborted`].
 pub struct DatabaseTransaction {
     conn: Arc<SharedConnection>,
     backend: DbBackend,
@@ -69,6 +73,11 @@ pub struct DatabaseTransaction {
     /// beside a dropped one begins once that one's rollback is on its way.
     slot: std::sync::Mutex<Option<OwnedMutexGuard<()>>>,
 }
+
+/// What an implicit commit did to the transaction it ended.
+const IMPLICIT_COMMIT: &str = "a statement inside the transaction made the database commit it (an \
+     implicit commit, as DDL, `TRUNCATE` and `LOCK TABLES` cause on MySQL and MariaDB): what ran \
+     before it, and each statement after it, is kept and cannot be rolled back";
 
 /// A transaction that has neither committed nor rolled back.
 const OPEN: u8 = 0;
@@ -228,6 +237,10 @@ impl DatabaseTransaction {
         } else {
             None
         };
+        let committed: Result<bool, DbErr> = on_connection!(connection, connection => {
+            Ok(backend::transaction_committed(connection))
+        });
+        let committed = committed.unwrap_or(false);
         self.state.store(ENDING, Ordering::Release);
         let ended = on_connection!(connection, connection => {
             backend::end(connection, commit && refusal.is_none()).await
@@ -239,7 +252,23 @@ impl DatabaseTransaction {
             self.state.store(OPEN, Ordering::Release);
         }
         match (refusal, ended) {
-            (None, ended) => ended,
+            // Its writes are kept, so it can report neither a rollback nor,
+            // for a savepoint that went with it, a commit.
+            (None, ended) if committed && (!commit || ended.is_err()) => {
+                Err(DbErr::TransactionAborted {
+                    reason: IMPLICIT_COMMIT.into(),
+                    cause: None,
+                })
+            }
+            (None, ended) => {
+                if committed {
+                    warn!("{IMPLICIT_COMMIT}");
+                }
+                ended
+            }
+            (Some((reason, cause)), _) if committed => {
+                Err(DbErr::TransactionAborted { reason, cause })
+            }
             (Some((reason, cause)), Ok(())) => Err(DbErr::TransactionAborted {
                 reason: format!("{reason}, so it was rolled back"),
                 cause,

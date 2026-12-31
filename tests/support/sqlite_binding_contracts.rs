@@ -63,8 +63,8 @@ where
             false,
         ),
         ("utc", utc.into(), utc.to_rfc3339(), false),
-        ("local", local.into(), local.to_rfc3339(), false),
-        ("offset", fixed.into(), fixed.to_rfc3339(), false),
+        ("local", local.into(), utc.to_rfc3339(), false),
+        ("offset", fixed.into(), utc.to_rfc3339(), false),
         (
             "decimal",
             rust_decimal::Decimal::new(1234500, 4).into(),

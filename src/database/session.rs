@@ -3,7 +3,7 @@
 use std::sync::Arc;
 
 use driver::Connection;
-use futures_util::lock::Mutex;
+use futures_util::lock::{Mutex, MutexGuard};
 
 use crate::{
     DatabaseConnection, DatabaseTransaction, DbBackend, DbErr, DbServer, ExecResult, QueryResult,
@@ -19,8 +19,9 @@ use crate::{
 /// when it closes. What a statement sets for its session (a `SET`, a
 /// `PRAGMA`, a `GET_LOCK`, an advisory lock) holds for every later statement
 /// on it, which a pool, handing each statement whichever connection is free,
-/// cannot promise. It never reconnects: once the connection is lost, its
-/// statements fail.
+/// cannot promise. A statement on it, and a second transaction, waits until
+/// the transaction open on it ends. It never reconnects: once the connection
+/// is lost, its statements fail.
 #[derive(Clone)]
 pub struct SessionConnection {
     conn: Arc<SharedConnection>,
@@ -28,7 +29,8 @@ pub struct SessionConnection {
     metric_callback: Option<Callback>,
     /// The pool it was opened from, which opens the sessions asked of it.
     origin: Arc<DatabaseConnection>,
-    /// Held by the transaction begun on the session until it ends; see
+    /// Held by the transaction begun on the session until it ends, and by
+    /// each of the session's own statements while it runs; see
     /// [`begin_with`](Self::begin_with).
     transactions: Arc<Mutex<()>>,
 }
@@ -79,33 +81,46 @@ impl SessionConnection {
         self.conn.identity()
     }
 
+    /// The connection, for a statement, once the transaction begun on the
+    /// session has ended: run beside it, the statement would be part of it and
+    /// be rolled back with it. A transaction's own statements run on its
+    /// handle, which holds the slot this waits for.
+    async fn statement_connection(
+        &self,
+    ) -> Result<(MutexGuard<'_, ()>, MutexGuard<'_, InnerConnection>), DbErr> {
+        let turn = self.transactions.lock().await;
+        let mut connection = self.conn.lock().await;
+        self.conn.ensure_settled(&mut connection).await?;
+        Ok((turn, connection))
+    }
+
     pub(crate) async fn execute(&self, stmt: Statement) -> Result<ExecResult, DbErr> {
-        let connection = &mut *self.conn.lock().await;
-        self.conn.ensure_settled(connection).await?;
+        let (_turn, mut connection) = self.statement_connection().await?;
+        let connection = &mut *connection;
         on_connection!(connection, connection => {
             backend::execute(connection, &stmt, self.metric_callback.as_ref()).await
         })
     }
 
     pub(crate) async fn execute_unprepared(&self, sql: &str) -> Result<ExecResult, DbErr> {
-        let connection = &mut *self.conn.lock().await;
-        self.conn.ensure_settled(connection).await?;
+        let (_turn, mut connection) = self.statement_connection().await?;
+        let connection = &mut *connection;
         on_connection!(connection, connection => {
             backend::execute_unprepared(connection, sql, self.metric_callback.as_ref()).await
         })
     }
 
     pub(crate) async fn query_one(&self, stmt: Statement) -> Result<Option<QueryResult>, DbErr> {
-        let connection = &mut *self.conn.lock().await;
-        self.conn.ensure_settled(connection).await?;
+        let (_turn, mut connection) = self.statement_connection().await?;
+        let connection = &mut *connection;
         on_connection!(connection, connection => {
             backend::query_one(connection, &stmt, self.metric_callback.as_ref()).await
         })
     }
 
     pub(crate) async fn query_all(&self, stmt: Statement) -> Result<Vec<QueryResult>, DbErr> {
-        let connection = &mut *self.conn.lock().await;
-        self.conn.ensure_settled(connection).await?;
+        let (_turn, mut connection) = self.statement_connection().await?;
+        let connection = &mut *connection;
         on_connection!(connection, connection => {
             backend::query_all(connection, &stmt, self.metric_callback.as_ref()).await
         })

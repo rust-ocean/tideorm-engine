@@ -3,7 +3,7 @@ use crate::{
     ActiveModelTrait, ConnectionTrait, DbBackend, EntityTrait, Insert, InsertMany, IntoActiveModel,
     Iterable, PrimaryKeyTrait, QueryResult, TryFromU64, TryInsert, error::*,
 };
-use sql_builder::{FromValueTuple, Iden, InsertStatement, ValueTuple};
+use sql_builder::{FromValueTuple, Iden, InsertStatement, Value, ValueTuple};
 use std::marker::PhantomData;
 
 type PrimaryKey<A> = <<A as ActiveModelTrait>::Entity as EntityTrait>::PrimaryKey;
@@ -37,12 +37,15 @@ where
 
 /// Result of inserting many ActiveModels: the primary key of the last row
 /// inserted, or `None` if the iterator was empty.
+///
+/// MySQL reports only the first id a statement generates, so there a multi-row
+/// insert whose last model left an auto-increment key unset gives the first row's.
 #[derive(Debug)]
 pub struct InsertManyResult<A>
 where
     A: ActiveModelTrait,
 {
-    /// Primary key of the last inserted row, if any.
+    /// Primary key of the last inserted row, if any; see the type for MySQL.
     pub last_insert_id: Option<KeyOf<A>>,
 }
 
@@ -177,6 +180,24 @@ impl<A> Insert<A>
 where
     A: ActiveModelTrait,
 {
+    /// The executor of this insert on `db`, and whether a duplicate key there
+    /// means the row was left alone: see [`TryInsert`].
+    fn inserter<C: ConnectionTrait>(self, db: &C) -> (Inserter<A>, bool) {
+        let mysql = matches!(
+            db.get_database_backend(),
+            DbBackend::MySQL | DbBackend::MariaDB
+        );
+        let (query, skips) = match self.skipping {
+            // unless the statement was changed since the clause was added
+            Some(skipping) if mysql && skipping[1] == self.query => {
+                let [plain, _] = *skipping;
+                (plain, true)
+            }
+            _ => (self.query, false),
+        };
+        (Inserter::new(self.primary_key, query), skips)
+    }
+
     /// Execute an insert operation
     pub async fn exec<'a, C>(self, db: &'a C) -> Result<InsertResult<A>, DbErr>
     where
@@ -186,13 +207,15 @@ where
         if self.empty {
             return Err(DbErr::RecordNotInserted);
         }
-        let mut query = self.query;
-        if returning::insert_returns(db, &query) {
-            query.returning(returning::primary_key::<A::Entity>(
-                db.get_database_backend(),
-            ));
+        let (mut inserter, skips) = self.inserter(db);
+        if returning::insert_returns(db, &inserter.query) {
+            inserter
+                .query
+                .returning(returning::primary_key::<A::Entity>(
+                    db.get_database_backend(),
+                ));
         }
-        Inserter::<A>::new(self.primary_key, query).exec(db).await
+        inserter.exec(db).await.map_err(|e| conflict_of(e, skips))
     }
 
     /// Execute an insert operation without returning (don't use `RETURNING` syntax)
@@ -205,9 +228,11 @@ where
         if self.empty {
             return Ok(0);
         }
-        Inserter::<A>::new(self.primary_key, self.query)
+        let (inserter, skips) = self.inserter(db);
+        inserter
             .exec_without_returning(db)
             .await
+            .map_err(|e| conflict_of(e, skips))
     }
 
     /// Execute an insert operation and return the inserted model (uses
@@ -227,9 +252,11 @@ where
         if self.empty {
             return Err(DbErr::RecordNotInserted);
         }
-        Inserter::<A>::new(self.primary_key, self.query)
+        let (inserter, skips) = self.inserter(db);
+        inserter
             .exec_with_returning(db)
             .await
+            .map_err(|e| conflict_of(e, skips))
     }
 
     /// Execute an insert operation and return primary keys of inserted models
@@ -242,9 +269,11 @@ where
         if self.empty {
             return Ok(Vec::new());
         }
-        Inserter::<A>::new(self.primary_key, self.query)
+        let (inserter, skips) = self.inserter(db);
+        inserter
             .exec_with_returning_keys(db)
             .await
+            .map_err(|e| conflict_of(e, skips))
     }
 
     /// Execute an insert operation and return all inserted models
@@ -260,9 +289,11 @@ where
         if self.empty {
             return Ok(Vec::new());
         }
-        Inserter::<A>::new(self.primary_key, self.query)
+        let (inserter, skips) = self.inserter(db);
+        inserter
             .exec_with_returning_many(db)
             .await
+            .map_err(|e| conflict_of(e, skips))
     }
 }
 
@@ -342,8 +373,14 @@ where
         C: ConnectionTrait,
         A: 'a,
     {
+        // MySQL has no RETURNING: the model's own key is the row's, and the insert
+        // id, unsigned, is only for a key it generated. An upsert may have written
+        // another row than the one the key names.
+        let auto_increment = PrimaryKey::<A>::auto_increment();
+        let has_conflict = self.query.has_on_conflict();
         let primary_key = self
             .primary_key
+            .filter(|key| !auto_increment || (!has_conflict && is_given(key)))
             .map(KeyOf::<A>::from_value_tuple)
             .transpose()
             .map_err(|_| DbErr::UnpackInsertId)?;
@@ -363,16 +400,20 @@ where
                 Some(key) => key,
                 None => {
                     let id = result.try_last_insert_id()?;
-                    // MySQL counts 1 per row inserted, 2 per existing row
-                    // updated and 0 per row set to its current values, so an
-                    // upsert that changed nothing reports no id:
+                    // An upsert that changed nothing reports no id:
                     // https://dev.mysql.com/doc/refman/8.4/en/insert-on-duplicate.html
                     if matches!(
                         db.get_database_backend(),
                         DbBackend::MySQL | DbBackend::MariaDB
                     ) && id == 0
                     {
-                        return Err(DbErr::RecordNotInserted);
+                        // Without a conflict clause the row was written, under a
+                        // key the server does not report.
+                        return Err(if has_conflict {
+                            DbErr::RecordNotInserted
+                        } else {
+                            DbErr::UnpackInsertId
+                        });
                     }
                     KeyOf::<A>::try_from_u64(id)?
                 }
@@ -449,6 +490,43 @@ where
     }
 }
 
+/// Whether an auto-increment column stores `key` as written: MySQL generates one for
+/// NULL or 0.
+fn is_given(key: &ValueTuple) -> bool {
+    let ValueTuple::One(value) = key else {
+        return true;
+    };
+    *value != value.as_null()
+        && !matches!(
+            value,
+            Value::TinyInt(Some(0))
+                | Value::SmallInt(Some(0))
+                | Value::Int(Some(0))
+                | Value::BigInt(Some(0))
+                | Value::TinyUnsigned(Some(0))
+                | Value::SmallUnsigned(Some(0))
+                | Value::Unsigned(Some(0))
+                | Value::BigUnsigned(Some(0))
+        )
+}
+
+/// `error` as [`DbErr::RecordNotInserted`] when it is the duplicate key that a
+/// do-nothing insert sent without its clause `skips`.
+fn conflict_of(error: DbErr, skips: bool) -> DbErr {
+    #[cfg(any(feature = "postgres", feature = "mysql", feature = "sqlite"))]
+    if let DbErr::Exec(RuntimeErr::DriverError(cause))
+    | DbErr::Query(RuntimeErr::DriverError(cause)) = &error
+        && skips
+        && cause
+            .as_database_error()
+            .is_some_and(|cause| cause.is_unique_violation())
+    {
+        return DbErr::RecordNotInserted;
+    }
+    let _ = skips;
+    error
+}
+
 fn key_columns<A: ActiveModelTrait>() -> Vec<String> {
     PrimaryKey::<A>::iter().map(|key| key.to_string()).collect()
 }
@@ -458,3 +536,7 @@ fn key_columns<A: ActiveModelTrait>() -> Vec<String> {
 fn read_key<A: ActiveModelTrait>(row: &QueryResult, columns: &[String]) -> Result<KeyOf<A>, DbErr> {
     row.try_get_many(columns)
 }
+
+#[cfg(test)]
+#[path = "../../tests/unit/insert_tests.rs"]
+mod tests;

@@ -143,6 +143,25 @@ async fn runs_transactions_on_its_connection() {
     session.close().await.unwrap();
 }
 
+/// A statement on the session beside its open transaction waits for the
+/// transaction to end: run at once, it would be part of it and be rolled
+/// back with it.
+async fn statements_wait_for_the_open_transaction() {
+    let (pool, _file) = open("beside").await;
+    let session = pool.pin_session().await.unwrap();
+    run(&session, "CREATE TEMP TABLE scratch (id INTEGER)").await;
+
+    let transaction = session.begin().await.unwrap();
+    run(&transaction, "INSERT INTO scratch VALUES (1)").await;
+    let rollback = async {
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        transaction.rollback().await.unwrap();
+    };
+    futures_util::future::join(run(&session, "INSERT INTO scratch VALUES (2)"), rollback).await;
+    assert_eq!(scalar(&session, "SELECT id FROM scratch").await, 2);
+    session.close().await.unwrap();
+}
+
 /// A transaction ends its own level, never one nested in it: committing it
 /// while one is open is refused and rolls both back, as dropping it does,
 /// and the nested one, ended with it, refuses everything but its end.
@@ -267,6 +286,7 @@ fn session_contracts_tokio() {
         .block_on(async {
             keeps_its_settings_outside_the_pool().await;
             runs_transactions_on_its_connection().await;
+            statements_wait_for_the_open_transaction().await;
             ends_only_its_own_level().await;
             goes_on_after_a_cancelled_savepoint_commit().await;
             refuses_a_private_database().await;

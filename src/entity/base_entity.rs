@@ -163,8 +163,8 @@ pub trait EntityTrait: EntityName {
 
     /// Insert many models into database
     ///
-    /// When the active models set different columns, the missing ones are filled with
-    /// null, which suits only nullable columns.
+    /// When the active models set different columns, a missing one is written as
+    /// `DEFAULT`, which SQLite refuses (see [`InsertMany`]).
     fn insert_many<A, I>(models: I) -> InsertMany<A>
     where
         A: ActiveModelTrait<Entity = Self>,

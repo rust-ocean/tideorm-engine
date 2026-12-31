@@ -1,6 +1,6 @@
 use crate::{
     ActiveModelTrait, ActiveValue, ColumnTrait, EntityName, EntityTrait, IntoActiveModel, Iterable,
-    PrimaryKeyTrait, QueryTrait,
+    QueryTrait,
 };
 use core::marker::PhantomData;
 use sql_builder::{Expr, InsertStatement, IntoIden, OnConflict, SimpleExpr, ValueTuple};
@@ -23,6 +23,10 @@ where
     pub(crate) query: InsertStatement,
     pub(crate) primary_key: Option<ValueTuple>,
     pub(crate) empty: bool,
+    pub(crate) single_row: bool,
+    /// Set by the do-nothing methods on a one-row insert: the statement without
+    /// their clause, then with it. MySQL is sent the first.
+    pub(crate) skipping: Option<Box<[InsertStatement; 2]>>,
     pub(crate) model: PhantomData<A>,
 }
 
@@ -45,6 +49,7 @@ where
     pub(crate) query: InsertStatement,
     pub(crate) primary_key: Option<ValueTuple>,
     pub(crate) empty: bool,
+    pub(crate) single_row: bool,
     pub(crate) model: PhantomData<A>,
 }
 
@@ -56,6 +61,11 @@ where
 ///
 /// Useful for idempotent inserts such as `ON CONFLICT ... DO NOTHING` (Postgres / SQLite) or the
 /// MySQL polyfill (`ON DUPLICATE KEY UPDATE pk = pk`).
+///
+/// On MySQL and MariaDB a row left alone counts as written, so a one-row do-nothing
+/// insert is sent there without the clause and a duplicate key is
+/// [`Conflicted`](crate::TryInsertResult::Conflicted). A multi-row one keeps the
+/// clause: its count includes the rows left alone.
 #[derive(Debug)]
 pub struct TryInsert<A>
 where
@@ -97,8 +107,7 @@ where
     where
         I: IntoIterator<Item = <A::Entity as EntityTrait>::Column>,
     {
-        self.query
-            .on_conflict(do_nothing_on_conflict::<A, _>(columns));
+        self.do_nothing(do_nothing_on_conflict::<A, _>(columns));
         TryInsert::from_one(self)
     }
 
@@ -109,9 +118,15 @@ where
 
     /// Set ON CONFLICT on primary key do nothing, but with MySQL specific polyfill.
     pub fn on_conflict_do_nothing(mut self) -> TryInsert<A> {
-        self.query.on_conflict(on_conflict_primary_key::<A>());
+        self.do_nothing(on_conflict_primary_key::<A>());
 
         TryInsert::from_one(self)
+    }
+
+    fn do_nothing(&mut self, on_conflict: OnConflict) {
+        let plain = (self.single_row && !self.query.has_on_conflict()).then(|| self.query.clone());
+        self.query.on_conflict(on_conflict);
+        self.skipping = plain.map(|plain| Box::new([plain, self.query.clone()]));
     }
 }
 
@@ -136,12 +151,7 @@ where
 
         for model in models {
             let mut am: A = model.into_active_model();
-            primary_key =
-                if !<<A::Entity as EntityTrait>::PrimaryKey as PrimaryKeyTrait>::auto_increment() {
-                    am.get_primary_key_value()
-                } else {
-                    None
-                };
+            primary_key = am.get_primary_key_value();
             let mut values = Vec::with_capacity(columns.len());
             for (idx, col) in <A::Entity as EntityTrait>::Column::iter().enumerate() {
                 let av = am.take(col);
@@ -157,6 +167,7 @@ where
         }
 
         let empty = all_values.is_empty();
+        let single_row = all_values.len() == 1;
 
         if !empty {
             if columns.iter().all(Option::is_none) {
@@ -180,6 +191,7 @@ where
             query,
             primary_key,
             empty,
+            single_row,
             model: PhantomData,
         }
     }
@@ -215,6 +227,7 @@ where
             query,
             primary_key,
             empty,
+            single_row,
             model,
         } = self;
 
@@ -222,6 +235,8 @@ where
             query,
             primary_key,
             empty,
+            single_row,
+            skipping: None,
             model,
         }
     }
@@ -269,8 +284,7 @@ where
     /// Set ON CONFLICT on primary key do nothing, but with MySQL specific polyfill.
     pub fn on_conflict_do_nothing(mut self) -> Self {
         self.insert_struct
-            .query
-            .on_conflict(on_conflict_primary_key::<A>());
+            .do_nothing(on_conflict_primary_key::<A>());
 
         self
     }
@@ -281,8 +295,7 @@ where
         I: IntoIterator<Item = <A::Entity as EntityTrait>::Column>,
     {
         self.insert_struct
-            .query
-            .on_conflict(do_nothing_on_conflict::<A, _>(columns));
+            .do_nothing(do_nothing_on_conflict::<A, _>(columns));
         self
     }
 }

@@ -227,6 +227,14 @@ pub(crate) fn transaction_aborted<DB: Driver>(connection: &PoolConnection<DB>) -
     DB::TransactionManager::get_transaction_state(connection) == TransactionState::Aborted
 }
 
+/// Whether a statement made MySQL or MariaDB commit the transaction open on
+/// `connection`, as DDL does there: every reply carries the server's status.
+pub(crate) fn transaction_committed<DB: Driver>(connection: &PoolConnection<DB>) -> bool {
+    DB::BACKEND == DbBackend::MySQL
+        && transaction_ended(connection)
+        && !transaction_aborted(connection)
+}
+
 /// Whether the server reports the transaction on `connection` failed, once the
 /// replies still pending on it are read.
 pub(crate) async fn transaction_failed<DB: Driver>(
