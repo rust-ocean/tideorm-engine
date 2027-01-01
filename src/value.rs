@@ -1,5 +1,5 @@
 //! Helpers for working with [`Value`]s: the Unix-timestamp column types
-//! [`ChronoUnixTimestamp`] and [`ChronoUnixTimestampMillis`], and the placeholder values
+//! [`TimestampSeconds`] and [`TimestampMillis`], and the placeholder values
 //! `ActiveModelTrait::default_values` fills an active model with.
 //!
 //! `set_from_json` merges a partial JSON object over those placeholders so that every
@@ -18,8 +18,8 @@ use crate::{ActiveValue, Value};
 mod timestamp;
 use timestamp::*;
 
-mod with_chrono;
-pub use with_chrono::*;
+mod with_jiff;
+pub use with_jiff::*;
 
 /// The placeholder of a column whose type has one.
 pub trait DefaultActiveValue {

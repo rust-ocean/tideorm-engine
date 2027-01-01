@@ -33,11 +33,7 @@ impl LegacyBinder for Statement {
 }
 
 fn scalar_values() -> Vec<Value> {
-    use chrono::{Local, TimeZone, Utc};
-    let date = chrono::NaiveDate::from_ymd_opt(2026, 10, 26).unwrap();
-    let time = chrono::NaiveTime::from_hms_opt(12, 34, 56).unwrap();
-    let datetime = date.and_time(time);
-    let utc = Utc.from_utc_datetime(&datetime);
+    let datetime = jiff::civil::date(2026, 10, 26).at(12, 34, 56, 0);
     vec![
         true.into(),
         i8::MIN.into(),
@@ -58,13 +54,10 @@ fn scalar_values() -> Vec<Value> {
         'λ'.into(),
         vec![0_u8, 255, 127].into(),
         serde_json::json!({"values": [null, true, "λ"]}).into(),
-        date.into(),
-        time.into(),
+        datetime.date().into(),
+        datetime.time().into(),
         datetime.into(),
-        utc.into(),
-        utc.with_timezone(&Local).into(),
-        utc.with_timezone(&chrono::FixedOffset::east_opt(7200).unwrap())
-            .into(),
+        jiff::tz::Offset::UTC.to_timestamp(datetime).unwrap().into(),
         rust_decimal::Decimal::new(1234500, 4).into(),
         uuid::Uuid::nil().into(),
     ]
@@ -75,18 +68,14 @@ fn statement(backend: DbBackend, values: Vec<Value>) -> Statement {
 }
 
 /// `statement` as the legacy binder must be given it to bind what the engine
-/// binds: on MySQL an offset timestamp goes out as the UTC `DATETIME` it holds
-/// (the legacy binder sent text), and on PostgreSQL an `i8` as a `SMALLINT`
-/// (the legacy binder sent the one-byte `"char"`).
+/// binds: on PostgreSQL an `i8` goes out as a `SMALLINT` (the legacy binder sent
+/// the one-byte `"char"`).
 fn legacy_equivalent(statement: &Statement) -> Statement {
     let mut statement = statement.clone();
     let backend = statement.db_backend;
     if let Some(values) = statement.values.as_mut() {
         for value in &mut values.0 {
             *value = match (backend, &*value) {
-                (DbBackend::MySQL, Value::ChronoDateTimeWithTimeZone(at)) => {
-                    Value::ChronoDateTime(at.map(|at| at.naive_utc()))
-                }
                 (DbBackend::Postgres, Value::TinyInt(v)) => Value::SmallInt(v.map(i16::from)),
                 _ => continue,
             };
@@ -128,7 +117,7 @@ macro_rules! scalar_test {
         #[test]
         fn $test() {
             let values = scalar_values();
-            assert_eq!(values.len(), 24);
+            assert_eq!(values.len(), 22);
             for value in values {
                 parity!(
                     statement(DbBackend::$backend, vec![value.clone(), value.as_null()]),
@@ -246,11 +235,8 @@ fn mysql_preserves_full_unsigned_range() {
 fn mysql_driver_encoding_error_is_not_discarded() {
     // The driver rejects years that cannot fit the MySQL protocol's unsigned field.
     // The legacy adapter discards that error and silently omits the parameter.
-    let date = chrono::NaiveDate::from_ymd_opt(-1, 1, 1).unwrap();
-    for value in [
-        Value::from(date),
-        Value::from(date.and_hms_opt(0, 0, 0).unwrap()),
-    ] {
+    let date = jiff::civil::date(-1, 1, 1);
+    for value in [Value::from(date), Value::from(date.at(0, 0, 0, 0))] {
         let stmt = statement(DbBackend::MySQL, vec![7_i32.into(), value, "after".into()]);
         let saved = stmt.clone();
         let legacy = stmt

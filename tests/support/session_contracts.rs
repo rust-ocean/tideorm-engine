@@ -241,7 +241,7 @@ async fn goes_on_after_a_cancelled_savepoint_commit() {
         let rows = scalar(&session, "SELECT count(*) FROM scratch").await;
         // Cancelled, the savepoint may have committed or rolled back.
         assert!(rows == 3 || (!done && rows == 2), "{rows} rows");
-        if committed {
+        if cancelled && committed {
             break;
         }
     }

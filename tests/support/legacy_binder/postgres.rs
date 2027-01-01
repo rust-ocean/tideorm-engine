@@ -1,6 +1,4 @@
-use sql_builder::prelude::{
-    DateTime, Decimal, FixedOffset, Json, Local, NaiveDate, NaiveDateTime, NaiveTime, Utc, Uuid,
-};
+use sql_builder::prelude::{Date, DateTime, Decimal, Json, Time, Timestamp, Uuid};
 use sql_builder::{ArrayType, OptionEnum, Value};
 
 use super::LegacyValues;
@@ -60,22 +58,16 @@ impl driver::IntoArguments<driver::postgres::Postgres> for LegacyValues {
                 Value::Bytes(b) => {
                     let _ = args.add(b.as_deref());
                 }
-                Value::ChronoDate(d) => {
+                Value::Date(d) => {
                     let _ = args.add(d);
                 }
-                Value::ChronoTime(t) => {
+                Value::Time(t) => {
                     let _ = args.add(t);
                 }
-                Value::ChronoDateTime(t) => {
+                Value::DateTime(t) => {
                     let _ = args.add(t);
                 }
-                Value::ChronoDateTimeUtc(t) => {
-                    let _ = args.add(t);
-                }
-                Value::ChronoDateTimeLocal(t) => {
-                    let _ = args.add(t);
-                }
-                Value::ChronoDateTimeWithTimeZone(t) => {
+                Value::Timestamp(t) => {
                     let _ = args.add(t);
                 }
                 Value::Uuid(uuid) => {
@@ -187,36 +179,24 @@ impl driver::IntoArguments<driver::postgres::Postgres> for LegacyValues {
                             .expect("This Value::Array should consist of Value::Bytes");
                         let _ = args.add(value);
                     }
-                    ArrayType::ChronoDate => {
-                        let value: Option<Vec<NaiveDate>> = Value::Array(ty, v)
-                            .expect("This Value::Array should consist of Value::ChronoDate");
+                    ArrayType::Date => {
+                        let value: Option<Vec<Date>> = Value::Array(ty, v)
+                            .expect("This Value::Array should consist of Value::Date");
                         let _ = args.add(value);
                     }
-                    ArrayType::ChronoTime => {
-                        let value: Option<Vec<NaiveTime>> = Value::Array(ty, v)
-                            .expect("This Value::Array should consist of Value::ChronoTime");
+                    ArrayType::Time => {
+                        let value: Option<Vec<Time>> = Value::Array(ty, v)
+                            .expect("This Value::Array should consist of Value::Time");
                         let _ = args.add(value);
                     }
-                    ArrayType::ChronoDateTime => {
-                        let value: Option<Vec<NaiveDateTime>> = Value::Array(ty, v)
-                            .expect("This Value::Array should consist of Value::ChronoDateTime");
+                    ArrayType::DateTime => {
+                        let value: Option<Vec<DateTime>> = Value::Array(ty, v)
+                            .expect("This Value::Array should consist of Value::DateTime");
                         let _ = args.add(value);
                     }
-                    ArrayType::ChronoDateTimeUtc => {
-                        let value: Option<Vec<DateTime<Utc>>> = Value::Array(ty, v)
-                            .expect("This Value::Array should consist of Value::ChronoDateTimeUtc");
-                        let _ = args.add(value);
-                    }
-                    ArrayType::ChronoDateTimeLocal => {
-                        let value: Option<Vec<DateTime<Local>>> = Value::Array(ty, v).expect(
-                            "This Value::Array should consist of Value::ChronoDateTimeLocal",
-                        );
-                        let _ = args.add(value);
-                    }
-                    ArrayType::ChronoDateTimeWithTimeZone => {
-                        let value: Option<Vec<DateTime<FixedOffset>>> = Value::Array(ty, v).expect(
-                            "This Value::Array should consist of Value::ChronoDateTimeWithTimeZone",
-                        );
+                    ArrayType::Timestamp => {
+                        let value: Option<Vec<Timestamp>> = Value::Array(ty, v)
+                            .expect("This Value::Array should consist of Value::Timestamp");
                         let _ = args.add(value);
                     }
                     ArrayType::Uuid => {

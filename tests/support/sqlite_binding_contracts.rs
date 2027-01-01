@@ -1,4 +1,3 @@
-use chrono::{Local, TimeZone, Utc};
 use sql_builder::{Enum, OptionEnum, Value, Values};
 use std::future::Future;
 
@@ -7,12 +6,8 @@ where
     F: FnMut(String, Option<Values>) -> Fut,
     Fut: Future<Output = Option<String>>,
 {
-    let date = chrono::NaiveDate::from_ymd_opt(2026, 10, 25).unwrap();
-    let time = chrono::NaiveTime::from_hms_opt(12, 34, 56).unwrap();
-    let naive = date.and_time(time);
-    let utc = Utc.from_utc_datetime(&naive);
-    let local = utc.with_timezone(&Local);
-    let fixed = utc.with_timezone(&chrono::FixedOffset::east_opt(7200).unwrap());
+    let datetime = jiff::civil::date(2026, 10, 25).at(12, 34, 56, 0);
+    let timestamp = jiff::tz::Offset::UTC.to_timestamp(datetime).unwrap();
     let uuid = uuid::Uuid::parse_str("01234567-89ab-cdef-0123-456789abcdef").unwrap();
     let cases: Vec<(&str, Value, String, bool)> = vec![
         ("bool", true.into(), "1".into(), false),
@@ -54,17 +49,20 @@ where
             "{\"a\":[1,null,\"λ\"]}".into(),
             false,
         ),
-        ("date", date.into(), "2026-10-25".into(), false),
-        ("time", time.into(), "12:34:56".into(), false),
+        ("date", datetime.date().into(), "2026-10-25".into(), false),
+        ("time", datetime.time().into(), "12:34:56".into(), false),
         (
             "datetime",
-            naive.into(),
+            datetime.into(),
             "2026-10-25 12:34:56".into(),
             false,
         ),
-        ("utc", utc.into(), utc.to_rfc3339(), false),
-        ("local", local.into(), utc.to_rfc3339(), false),
-        ("offset", fixed.into(), utc.to_rfc3339(), false),
+        (
+            "timestamp",
+            timestamp.into(),
+            "2026-10-25T12:34:56+00:00".into(),
+            false,
+        ),
         (
             "decimal",
             rust_decimal::Decimal::new(1234500, 4).into(),

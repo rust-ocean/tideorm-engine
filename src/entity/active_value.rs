@@ -115,11 +115,7 @@ impl_into_active_value!(crate::prelude::Time);
 
 impl_into_active_value!(crate::prelude::DateTime);
 
-impl_into_active_value!(crate::prelude::DateTimeWithTimeZone);
-
-impl_into_active_value!(crate::prelude::DateTimeUtc);
-
-impl_into_active_value!(crate::prelude::DateTimeLocal);
+impl_into_active_value!(crate::prelude::Timestamp);
 
 impl_into_active_value!(crate::prelude::Decimal);
 

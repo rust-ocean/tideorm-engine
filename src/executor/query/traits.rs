@@ -274,17 +274,13 @@ try_from_u64_err!(Vec<u8>);
 
 try_from_u64_err!(serde_json::Value);
 
-try_from_u64_err!(chrono::NaiveDate);
+try_from_u64_err!(jiff::civil::Date);
 
-try_from_u64_err!(chrono::NaiveTime);
+try_from_u64_err!(jiff::civil::Time);
 
-try_from_u64_err!(chrono::NaiveDateTime);
+try_from_u64_err!(jiff::civil::DateTime);
 
-try_from_u64_err!(chrono::DateTime<chrono::FixedOffset>);
-
-try_from_u64_err!(chrono::DateTime<chrono::Utc>);
-
-try_from_u64_err!(chrono::DateTime<chrono::Local>);
+try_from_u64_err!(jiff::Timestamp);
 
 try_from_u64_err!(rust_decimal::Decimal);
 

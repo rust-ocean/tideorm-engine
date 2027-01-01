@@ -56,24 +56,17 @@ impl driver::IntoArguments<driver::mysql::MySql> for LegacyValues {
                 Value::Bytes(b) => {
                     let _ = args.add(b.as_deref());
                 }
-                Value::ChronoDate(d) => {
+                Value::Date(d) => {
                     let _ = args.add(d);
                 }
-                Value::ChronoTime(t) => {
+                Value::Time(t) => {
                     let _ = args.add(t);
                 }
-                Value::ChronoDateTime(t) => {
+                Value::DateTime(t) => {
                     let _ = args.add(t);
                 }
-                Value::ChronoDateTimeUtc(t) => {
+                Value::Timestamp(t) => {
                     let _ = args.add(t);
-                }
-                Value::ChronoDateTimeLocal(t) => {
-                    let _ = args.add(t);
-                }
-                Value::ChronoDateTimeWithTimeZone(t) => {
-                    let _ = args
-                        .add(Value::ChronoDateTimeWithTimeZone(t).chrono_as_naive_utc_in_string());
                 }
                 Value::Uuid(uuid) => {
                     let _ = args.add(uuid);

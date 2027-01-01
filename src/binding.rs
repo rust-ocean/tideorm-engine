@@ -40,12 +40,10 @@ macro_rules! bind_with {
             Value::Enum(v) => add($args, enum_text(v)),
             Value::Char(v) => add($args, v.map(String::from)),
             Value::Bytes(v) => add($args, v.as_deref()),
-            Value::ChronoDate(v) => add($args, *v),
-            Value::ChronoTime(v) => add($args, *v),
-            Value::ChronoDateTime(v) => add($args, *v),
-            Value::ChronoDateTimeUtc(v) => add($args, *v),
-            Value::ChronoDateTimeLocal(v) => add($args, *v),
-            Value::ChronoDateTimeWithTimeZone(v) => add($args, *v),
+            Value::Date(v) => add($args, *v),
+            Value::Time(v) => add($args, *v),
+            Value::DateTime(v) => add($args, *v),
+            Value::Timestamp(v) => add($args, *v),
             Value::SmallUnsigned(v) => add($args, *v),
             Value::Unsigned(v) => add($args, *v),
             Value::BigUnsigned(v) => add($args, *v),
@@ -92,9 +90,7 @@ fn postgres_array(
     values: Option<&[Value]>,
 ) -> Result<(), driver::Error> {
     use sql_builder::ArrayType;
-    use sql_builder::prelude::{
-        DateTime, Decimal, FixedOffset, Json, Local, NaiveDate, NaiveDateTime, NaiveTime, Utc, Uuid,
-    };
+    use sql_builder::prelude::{Date, DateTime, Decimal, Json, Time, Timestamp, Uuid};
 
     fn elements<T: sql_builder::ValueType>(
         values: Option<&[Value]>,
@@ -155,14 +151,10 @@ fn postgres_array(
         }
         ArrayType::Char => add(args, widened::<char, _>(values, String::from)?),
         ArrayType::Bytes => add(args, elements::<Vec<u8>>(values)?),
-        ArrayType::ChronoDate => add(args, elements::<NaiveDate>(values)?),
-        ArrayType::ChronoTime => add(args, elements::<NaiveTime>(values)?),
-        ArrayType::ChronoDateTime => add(args, elements::<NaiveDateTime>(values)?),
-        ArrayType::ChronoDateTimeUtc => add(args, elements::<DateTime<Utc>>(values)?),
-        ArrayType::ChronoDateTimeLocal => add(args, elements::<DateTime<Local>>(values)?),
-        ArrayType::ChronoDateTimeWithTimeZone => {
-            add(args, elements::<DateTime<FixedOffset>>(values)?)
-        }
+        ArrayType::Date => add(args, elements::<Date>(values)?),
+        ArrayType::Time => add(args, elements::<Time>(values)?),
+        ArrayType::DateTime => add(args, elements::<DateTime>(values)?),
+        ArrayType::Timestamp => add(args, elements::<Timestamp>(values)?),
         ArrayType::Uuid => add(args, elements::<Uuid>(values)?),
         ArrayType::Decimal => add(args, elements::<Decimal>(values)?),
         ArrayType::Json => add(args, elements::<Json>(values)?),

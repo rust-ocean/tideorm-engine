@@ -219,12 +219,10 @@ fn supported_external_and_primitive_types_have_conversion_impls() {
     accepts::<String>();
     accepts::<Vec<u8>>();
     accepts::<serde_json::Value>();
-    accepts::<chrono::NaiveDate>();
-    accepts::<chrono::NaiveTime>();
-    accepts::<chrono::NaiveDateTime>();
-    accepts::<chrono::DateTime<chrono::FixedOffset>>();
-    accepts::<chrono::DateTime<chrono::Utc>>();
-    accepts::<chrono::DateTime<chrono::Local>>();
+    accepts::<jiff::civil::Date>();
+    accepts::<jiff::civil::Time>();
+    accepts::<jiff::civil::DateTime>();
+    accepts::<jiff::Timestamp>();
     accepts::<rust_decimal::Decimal>();
     accepts::<uuid::Uuid>();
     assert_eq!(

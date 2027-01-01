@@ -56,22 +56,16 @@ impl driver::IntoArguments<driver::sqlite::Sqlite> for LegacyValues {
                 Value::Bytes(b) => {
                     let _ = args.add(b);
                 }
-                Value::ChronoDate(d) => {
+                Value::Date(d) => {
                     let _ = args.add(d);
                 }
-                Value::ChronoTime(t) => {
+                Value::Time(t) => {
                     let _ = args.add(t);
                 }
-                Value::ChronoDateTime(t) => {
+                Value::DateTime(t) => {
                     let _ = args.add(t);
                 }
-                Value::ChronoDateTimeUtc(t) => {
-                    let _ = args.add(t);
-                }
-                Value::ChronoDateTimeLocal(t) => {
-                    let _ = args.add(t);
-                }
-                Value::ChronoDateTimeWithTimeZone(t) => {
+                Value::Timestamp(t) => {
                     let _ = args.add(t);
                 }
                 Value::Uuid(uuid) => {

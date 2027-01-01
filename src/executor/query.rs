@@ -64,8 +64,7 @@ macro_rules! on_row {
 /// Decode a single column value out of a [`QueryResult`].
 ///
 /// Implemented for every primitive the engine understands (integers, strings,
-/// booleans, JSON, UUIDs, chrono / time types when their features are
-/// enabled, etc.). User code rarely names this trait directly; it's the
+/// booleans, JSON, UUIDs, jiff's dates and times, etc.). User code rarely names this trait directly; it's the
 /// foundation that [`FromQueryResult`](crate::FromQueryResult) builds on.
 pub trait TryGetable: Sized {
     /// Decode the value at the column named or positioned by `index`.
